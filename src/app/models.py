@@ -68,3 +68,12 @@ class AlertValidationResponse(BaseModel):
     confidence: int = Field(..., ge=1, le=100)
     severity: Literal["UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL"]
     reasoning: str
+    scene_narration: Optional[str] = None
+
+
+class SceneDescriptionRequest(BaseModel):
+    video_base64: str
+
+
+class SceneDescriptionResponse(BaseModel):
+    scene_narration: Optional[str] = None
