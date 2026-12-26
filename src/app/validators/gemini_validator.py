@@ -96,7 +96,8 @@ class GeminiValidator(BaseValidator):
             '  "confirmed": <true or false, whether the event really happened>,\n'
             '  "confidence": <integer 1-100, your confidence in this judgement>,\n'
             '  "severity": <one of "UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL">,\n'
-            '  "reasoning": <short string explaining your decision>\n'
+            '  "reasoning": <short string explaining your decision>,\n'
+            '  "scene_narration": <short, unconstrained string describing what is visible in the clip, not anchored to detection_label>\n'
             "}"
         )
 
@@ -165,7 +166,56 @@ class GeminiValidator(BaseValidator):
                 "confidence": confidence,
                 "severity": severity,
                 "reasoning": reasoning,
+                "scene_narration": parsed.get("scene_narration"),
             }
+        except Exception as e:
+            return {"success": False, "error": f"Unexpected error calling Gemini: {e}"}
+
+    def describe_scene_with_video(self, video_bytes: bytes) -> dict:
+        """Ask Gemini to describe what's visible in a clip, with no confirm/severity
+        decision — used only when AI validation is disabled for the tenancy, so
+        there's no existing video call to piggyback narration onto.
+
+        Returns {"success": True, "scene_narration": str} or
+        {"success": False, "error": ...}.
+        """
+        instruction = (
+            "You are an AI assistant for a video-surveillance platform. You are given "
+            "a short video clip. Watch it carefully and describe what is visible.\n\n"
+            "Respond with ONLY a JSON object (no markdown, no commentary) with exactly "
+            "this field:\n"
+            "{\n"
+            '  "scene_narration": <short string describing what is visible in the clip>\n'
+            "}"
+        )
+
+        try:
+            video_part = types.Part.from_bytes(data=video_bytes, mime_type="video/mp4")
+            response = self.client.models.generate_content(
+                model=self.base_model,
+                contents=[instruction, video_part],
+                config=types.GenerateContentConfig(temperature=0.2),
+            )
+            raw_output = response.text
+            if not raw_output:
+                return {"success": False, "error": "Empty response from Gemini"}
+
+            cleaned = re.sub(r"```(?:json)?\s*", "", raw_output)
+            cleaned = cleaned.replace("```", "").strip()
+
+            try:
+                parsed = json.loads(cleaned)
+            except json.JSONDecodeError:
+                return {"success": False, "error": f"Invalid JSON from Gemini: {cleaned[:200]}"}
+
+            if not isinstance(parsed, dict):
+                return {"success": False, "error": "Gemini did not return a JSON object"}
+
+            scene_narration = parsed.get("scene_narration")
+            if not isinstance(scene_narration, str):
+                return {"success": False, "error": "Gemini response 'scene_narration' field is not a string"}
+
+            return {"success": True, "scene_narration": scene_narration}
         except Exception as e:
             return {"success": False, "error": f"Unexpected error calling Gemini: {e}"}
 
