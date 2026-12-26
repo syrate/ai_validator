@@ -12,6 +12,8 @@ from src.app.models import (
     SafetyRecommendationsResponse,
     AlertValidationRequest,
     AlertValidationResponse,
+    SceneDescriptionRequest,
+    SceneDescriptionResponse,
 )
 from src.app.utils.image_utils import decode_image, crop_image
 from src.app.validators.openai_validator import OpenAIValidator
@@ -171,7 +173,45 @@ async def validate_alert(req: AlertValidationRequest):
             confidence=result["confidence"],
             severity=result["severity"],
             reasoning=result["reasoning"],
+            scene_narration=result.get("scene_narration"),
         )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Unexpected server error: {str(e)}")
+
+
+@router.post(
+    "/describe/scene",
+    response_model=SceneDescriptionResponse,
+    dependencies=[Depends(api_key_auth)],
+)
+async def describe_scene(req: SceneDescriptionRequest):
+    """Narration-only Gemini call for tenancies with AI validation disabled —
+    no confirm/severity decision, so it is not gated by isAiValidationEnabled.
+    """
+    try:
+        try:
+            video_bytes = base64.b64decode(req.video_base64)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Video decoding error: {str(e)}")
+
+        if len(video_bytes) > MAX_ALERT_VIDEO_BYTES:
+            raise HTTPException(status_code=413, detail="Decoded video exceeds the 25MB limit")
+
+        try:
+            result = await to_thread.run_sync(
+                _gemini_validator.describe_scene_with_video,
+                video_bytes,
+            )
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Validator execution error: {str(e)}")
+
+        if not isinstance(result, dict) or not result.get("success", False):
+            err = result.get("error", "Validator returned an error") if isinstance(result, dict) else "Invalid validator response"
+            raise HTTPException(status_code=500, detail=err)
+
+        return SceneDescriptionResponse(scene_narration=result.get("scene_narration"))
     except HTTPException:
         raise
     except Exception as e:

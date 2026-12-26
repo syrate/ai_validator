@@ -64,6 +64,7 @@ def test_validate_alert_happy_path(monkeypatch):
             "confidence": 87,
             "severity": "HIGH",
             "reasoning": "Person clearly running away from the scene after the alarm.",
+            "scene_narration": None,
         }
 
     monkeypatch.setattr(
@@ -88,6 +89,7 @@ def test_validate_alert_happy_path(monkeypatch):
         "confidence": 87,
         "severity": "HIGH",
         "reasoning": "Person clearly running away from the scene after the alarm.",
+        "scene_narration": None,
     }
 
     assert captured_args["video_bytes"] == base64.b64decode(payload["video_base64"])
@@ -151,3 +153,37 @@ def test_validate_alert_malformed_gemini_response_returns_500(monkeypatch):
 
     assert response.status_code == 500
     assert "Invalid JSON from Gemini" in response.json()["detail"]
+
+
+def test_validate_alert_passes_through_scene_narration(monkeypatch):
+    """The scene_narration the validator returns alongside its confirm/severity
+    decision must be wired through into AlertValidationResponse.
+    """
+
+    def fake_validate_alert_with_video(video_bytes, detection_label, detection_metadata, system_prompt):
+        return {
+            "success": True,
+            "confirmed": True,
+            "confidence": 90,
+            "severity": "MEDIUM",
+            "reasoning": "Vehicle entered restricted lane.",
+            "scene_narration": "A white sedan drives into a restricted loading lane.",
+        }
+
+    monkeypatch.setattr(
+        validate_router._gemini_validator,
+        "validate_alert_with_video",
+        fake_validate_alert_with_video,
+    )
+
+    payload = {
+        "video_base64": _video_b64(),
+        "detection_label": "Vehicle Intrusion",
+        "detection_metadata": None,
+        "system_prompt": "",
+    }
+
+    response = client.post("/validate/alert", json=payload, headers=AUTH_HEADERS)
+
+    assert response.status_code == 200
+    assert response.json()["scene_narration"] == "A white sedan drives into a restricted loading lane."
