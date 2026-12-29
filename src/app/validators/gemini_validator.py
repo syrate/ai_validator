@@ -71,6 +71,7 @@ class GeminiValidator(BaseValidator):
         detection_label: str,
         detection_metadata: dict | None,
         system_prompt: str,
+        language: str = "fr",
     ) -> dict:
         """Ask Gemini to watch a detection's video clip and decide whether the
         flagged event really happened, plus assign it a severity.
@@ -78,13 +79,18 @@ class GeminiValidator(BaseValidator):
         `detection_label` is what the upstream rule/detector claims happened
         (e.g. "Person Running"); `detection_metadata` is the raw dynamic_data
         passed through as extra context; `system_prompt` is the tenancy's
-        configured validation_system_prompt and may be empty.
+        configured validation_system_prompt and may be empty. `language` is
+        one of "en", "fr", "pt" (default "fr") and controls the language of
+        the returned `reasoning`/`scene_narration` text.
 
         Returns {"success": True, "confirmed": bool, "confidence": int,
         "severity": str, "reasoning": str} on success, or
         {"success": False, "error": ...} on failure, matching the existing
         validator error-envelope convention.
         """
+        language_names = {"en": "English", "fr": "French", "pt": "Portuguese"}
+        language_name = language_names.get(language, "French")
+
         instruction = (
             "You are an AI alert-validation assistant for a video-surveillance platform. "
             "You are given a short video clip and metadata describing a detection that an "
@@ -98,7 +104,8 @@ class GeminiValidator(BaseValidator):
             '  "severity": <one of "UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL">,\n'
             '  "reasoning": <short string explaining your decision>,\n'
             '  "scene_narration": <short, unconstrained string describing what is visible in the clip, not anchored to detection_label>\n'
-            "}"
+            "}\n\n"
+            f"Write both \"reasoning\" and \"scene_narration\" in {language_name}."
         )
 
         context_lines = [f'detection_label: "{detection_label}"']

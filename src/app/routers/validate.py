@@ -160,6 +160,7 @@ async def validate_alert(req: AlertValidationRequest):
                 req.detection_label,
                 req.detection_metadata,
                 req.system_prompt,
+                req.language,
             )
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Validator execution error: {str(e)}")

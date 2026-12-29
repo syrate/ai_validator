@@ -53,7 +53,7 @@ def test_validate_alert_happy_path(monkeypatch):
     """
     captured_args = {}
 
-    def fake_validate_alert_with_video(video_bytes, detection_label, detection_metadata, system_prompt):
+    def fake_validate_alert_with_video(video_bytes, detection_label, detection_metadata, system_prompt, language=None):
         captured_args["video_bytes"] = video_bytes
         captured_args["detection_label"] = detection_label
         captured_args["detection_metadata"] = detection_metadata
@@ -133,7 +133,7 @@ def test_validate_alert_malformed_gemini_response_returns_500(monkeypatch):
     fields, etc.) the endpoint must surface a 500, never a 200 with garbage.
     """
 
-    def fake_validate_alert_with_video(video_bytes, detection_label, detection_metadata, system_prompt):
+    def fake_validate_alert_with_video(video_bytes, detection_label, detection_metadata, system_prompt, language=None):
         return {"success": False, "error": "Invalid JSON from Gemini: not json at all"}
 
     monkeypatch.setattr(
@@ -155,12 +155,80 @@ def test_validate_alert_malformed_gemini_response_returns_500(monkeypatch):
     assert "Invalid JSON from Gemini" in response.json()["detail"]
 
 
+def test_validate_alert_forwards_language(monkeypatch):
+    """The requested `language` field must reach the validator call."""
+    captured_args = {}
+
+    def fake_validate_alert_with_video(video_bytes, detection_label, detection_metadata, system_prompt, language=None):
+        captured_args["language"] = language
+        return {
+            "success": True,
+            "confirmed": True,
+            "confidence": 90,
+            "severity": "LOW",
+            "reasoning": "ok",
+            "scene_narration": None,
+        }
+
+    monkeypatch.setattr(
+        validate_router._gemini_validator,
+        "validate_alert_with_video",
+        fake_validate_alert_with_video,
+    )
+
+    payload = {
+        "video_base64": _video_b64(),
+        "detection_label": "Person Running",
+        "detection_metadata": None,
+        "system_prompt": "",
+        "language": "pt",
+    }
+
+    response = client.post("/validate/alert", json=payload, headers=AUTH_HEADERS)
+
+    assert response.status_code == 200
+    assert captured_args["language"] == "pt"
+
+
+def test_validate_alert_defaults_language_to_fr_when_omitted(monkeypatch):
+    captured_args = {}
+
+    def fake_validate_alert_with_video(video_bytes, detection_label, detection_metadata, system_prompt, language=None):
+        captured_args["language"] = language
+        return {
+            "success": True,
+            "confirmed": True,
+            "confidence": 90,
+            "severity": "LOW",
+            "reasoning": "ok",
+            "scene_narration": None,
+        }
+
+    monkeypatch.setattr(
+        validate_router._gemini_validator,
+        "validate_alert_with_video",
+        fake_validate_alert_with_video,
+    )
+
+    payload = {
+        "video_base64": _video_b64(),
+        "detection_label": "Person Running",
+        "detection_metadata": None,
+        "system_prompt": "",
+    }
+
+    response = client.post("/validate/alert", json=payload, headers=AUTH_HEADERS)
+
+    assert response.status_code == 200
+    assert captured_args["language"] == "fr"
+
+
 def test_validate_alert_passes_through_scene_narration(monkeypatch):
     """The scene_narration the validator returns alongside its confirm/severity
     decision must be wired through into AlertValidationResponse.
     """
 
-    def fake_validate_alert_with_video(video_bytes, detection_label, detection_metadata, system_prompt):
+    def fake_validate_alert_with_video(video_bytes, detection_label, detection_metadata, system_prompt, language=None):
         return {
             "success": True,
             "confirmed": True,

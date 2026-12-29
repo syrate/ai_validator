@@ -129,3 +129,37 @@ def test_describe_scene_with_video_handles_gemini_exception(monkeypatch):
 
     assert result["success"] is False
     assert "error" in result
+
+
+def test_validate_alert_with_video_requests_the_given_language(monkeypatch):
+    validator = _make_validator()
+    captured = {}
+
+    def fake_generate_content(model, contents, config):
+        captured["prompt"] = contents[0]
+        return _FakeResponse(
+            '{"confirmed": true, "confidence": 90, "severity": "LOW", "reasoning": "ok"}'
+        )
+
+    monkeypatch.setattr(validator.client.models, "generate_content", fake_generate_content)
+
+    validator.validate_alert_with_video(b"vid", "Person Running", None, "", language="pt")
+
+    assert "Portuguese" in captured["prompt"]
+
+
+def test_validate_alert_with_video_defaults_language_to_french(monkeypatch):
+    validator = _make_validator()
+    captured = {}
+
+    def fake_generate_content(model, contents, config):
+        captured["prompt"] = contents[0]
+        return _FakeResponse(
+            '{"confirmed": true, "confidence": 90, "severity": "LOW", "reasoning": "ok"}'
+        )
+
+    monkeypatch.setattr(validator.client.models, "generate_content", fake_generate_content)
+
+    validator.validate_alert_with_video(b"vid", "Person Running", None, "")
+
+    assert "French" in captured["prompt"]
