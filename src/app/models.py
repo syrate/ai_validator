@@ -61,6 +61,7 @@ class AlertValidationRequest(BaseModel):
     detection_label: str          # e.g. "Person Running" — what the box/rule claims happened
     detection_metadata: Optional[Any] = None   # raw dynamic_data (list or dict), passed through as context
     system_prompt: str            # the tenancy's configured validation_system_prompt (may be empty)
+    language: Literal["en", "fr", "pt"] = "fr"
 
 
 class AlertValidationResponse(BaseModel):
